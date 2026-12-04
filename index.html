@@ -1861,6 +1861,7 @@
            ============================================================ */
         const INTERN_SHEET_ID = "1ytaLEbcih_Y9KKcm-7Y4dY5ZjWhajDV0KTUwFkB-LPI";
         const INTERN_SHEET_GID = "0";
+        const INTERN_SHEET_NAME = "גיליון1 עדכני ל1.12.26"; // שם הלשונית העדכנית (אם ריק, נקרא לפי GID)
         // אם הגיליון מפורסם לאינטרנט (קובץ → שיתוף → פרסום לאינטרנט → CSV), הדביקי כאן את המפתח
         // שמתחיל ב-2PACX- מתוך קישור הפרסום. אם נשאר ריק, האתר ינסה לקרוא דרך קישור השיתוף.
         const INTERN_SHEET_PUBLISHED_KEY = "";
@@ -1868,6 +1869,9 @@
         function internSheetCsvUrl() {
             if (INTERN_SHEET_PUBLISHED_KEY) {
                 return `https://docs.google.com/spreadsheets/d/e/${INTERN_SHEET_PUBLISHED_KEY}/pub?gid=${INTERN_SHEET_GID}&single=true&output=csv`;
+            }
+            if (INTERN_SHEET_NAME) {
+                return `https://docs.google.com/spreadsheets/d/${INTERN_SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(INTERN_SHEET_NAME)}`;
             }
             return `https://docs.google.com/spreadsheets/d/${INTERN_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${INTERN_SHEET_GID}`;
         }
