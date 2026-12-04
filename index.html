@@ -2554,8 +2554,17 @@
             return [x.strengths, x.improvement, x.nextGoal].some(v => (v || '').toString().trim());
         }
 
-        function markObservationInSheet(item, force) {
-            if (!SHEET_MARK_URL || !item || (!force && !feedbackFilled(item))) return;
+        function sheetErrorText(r) {
+            if (!r) return 'לא התקבלה תשובה';
+            if (r.error === 'sheet') return 'הלשונית לא נמצאה בגיליון (בדקו את שם הלשונית בסקריפט)';
+            if (r.error === 'not found') return 'השורה של הסטאז׳ר לא נמצאה בגיליון (בדקו איות שם ומדריך)';
+            if (r.error === 'token') return 'הסיסמה בסקריפט שונה מהסיסמה באתר';
+            return 'שגיאה ' + r.error;
+        }
+
+        // מחזיר Promise עם תוצאה {ok, row, already, error, silent}
+        async function markObservationInSheet(item, force, quiet) {
+            if (!SHEET_MARK_URL || !item || (!force && !feedbackFilled(item))) return { ok: false, error: 'skipped' };
             const intern = INTERN_DATA.find(i => i.id === item.internId);
             const payload = {
                 token: SHEET_MARK_TOKEN,
@@ -2565,11 +2574,21 @@
                 mentor: item.mentor || '',
                 date: item.date || ''
             };
+            let result;
             try {
-                fetch(SHEET_MARK_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
-                    .then(() => toast('הצפייה סומנה כבוצעה בגיליון הסטאז׳רים'))
-                    .catch(() => toast('לא הצלחתי לסמן בגיליון, נסו שוב מאוחר יותר'));
-            } catch (e) { /* לא חוסם את השמירה */ }
+                const res = await fetch(SHEET_MARK_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+                result = await res.json();
+            } catch (e) {
+                // ייתכן שהבקשה נשלחה אבל הדפדפן לא הצליח לקרוא את התשובה
+                try { await fetch(SHEET_MARK_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) }); } catch (e2) {}
+                result = { ok: false, error: 'no-reply' };
+            }
+            if (!quiet) {
+                if (result.ok) toast(result.already ? 'הסטאז׳ר כבר מסומן בגיליון' : 'הצפייה סומנה כבוצעה בגיליון, שורה ' + result.row);
+                else if (result.error === 'no-reply') toast('הבקשה נשלחה לגיליון, אבל לא התקבל אישור. בדקו בגיליון');
+                else toast('לא סומן בגיליון. ' + sheetErrorText(result));
+            }
+            return result;
         }
 
         async function markAllInSheet() {
@@ -2577,11 +2596,20 @@
             const list = history.filter(x => feedbackFilled(x) || Object.keys(x.statuses || {}).length);
             if (!list.length) { toast('אין תצפיות עם משוב לסימון'); return; }
             if (!confirm('לסמן בגיליון ' + list.length + ' תצפיות מתוך ' + history.length + ' שנשמרו?')) return;
+            let okCount = 0, already = 0, noReply = 0;
+            const failed = [];
             for (const x of list) {
-                markObservationInSheet(x, true);
-                await new Promise(r => setTimeout(r, 1200));
+                const r = await markObservationInSheet(x, true, true);
+                if (r.ok) { okCount++; if (r.already) already++; }
+                else if (r.error === 'no-reply') noReply++;
+                else failed.push((x.name || 'ללא שם') + ' (' + sheetErrorText(r) + ')');
+                await new Promise(r2 => setTimeout(r2, 800));
             }
-            toast('נשלחו ' + list.length + ' תצפיות לסימון בגיליון');
+            let msg = 'סומנו ' + okCount + ' מתוך ' + list.length + (already ? ' (מתוכם ' + already + ' כבר היו מסומנים)' : '');
+            if (noReply) msg += ' · ' + noReply + ' נשלחו בלי אישור';
+            if (failed.length) msg += ' · לא סומנו ' + failed.join(' ; ');
+            toast(msg);
+            if (failed.length) alert(msg);
         }
 
         async function saveObservation() {
